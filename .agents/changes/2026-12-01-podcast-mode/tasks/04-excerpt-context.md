@@ -1,6 +1,7 @@
 ---
 id: 04
 dependencies: []
+status: done
 ---
 
 # Task 04: Chapter excerpts with context paragraphs
@@ -22,12 +23,15 @@ dependencies: []
 
 ## Work
 
-* [ ] Add `--context` to the `chapter-excerpts` subcommand; build context from the paragraphs adjacent to the range
-* [ ] Mark the parts with plain-text lines (e.g. `[context before]`, `[chapter]`, `[context after]`); document the markers in the module docstring for task 03 to reference
-* [ ] Tests: context at both ends, at first and last chapter, a range boundary inside a paragraph, default unchanged
-* [ ] `CLAUDE.md` Commands: `chapter-excerpts ... [--context N]`
+* [x] Add `--context` to the `chapter-excerpts` subcommand; build context from the paragraphs adjacent to the range
+  **Note:** A paragraph cut by a range boundary contributes its outside part as extra context, on top of the N full paragraphs (not specified in the design; keeps the whole turn visible)
+* [x] Mark the parts with plain-text lines (e.g. `[context before]`, `[chapter]`, `[context after]`); document the markers in the module docstring for task 03 to reference
+* [x] Tests: context at both ends, at first and last chapter, a range boundary inside a paragraph, default unchanged
+* [x] `CLAUDE.md` Commands: `chapter-excerpts ... [--context N]`
 
 ## Verification
 
-* [ ] New tests pass; full script test suite passes (`uv run --with pytest --with pyyaml --with numpy --with pillow --with scipy pytest .claude/skills/transcribing-talks/scripts/tests`)
-* [ ] On the Bolton run, `--context 1` excerpt 07 shows the 00:23:56 paragraph (Bjarnason "annoyed" reason) as context after
+* [x] New tests pass; full script test suite passes (`uv run --with pytest --with pyyaml --with numpy --with pillow --with scipy pytest .claude/skills/transcribing-talks/scripts/tests`)
+  **Note:** Verified: 69 passed; default output byte-identical to the previous `pipeline.py` on the Bolton run (`diff -r`, 8 files)
+* [x] On the Bolton run, `--context 1` excerpt 07 shows the 00:23:56 paragraph (Bjarnason "annoyed" reason) as context after
+  **Note:** Verified by running `chapter-excerpts --context 1` on the Bolton `whisper.json` and `work/outline.md`

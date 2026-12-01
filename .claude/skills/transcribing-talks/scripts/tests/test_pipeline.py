@@ -52,6 +52,41 @@ def test_chapter_excerpts_accept_title_slide_and_divider_lines(tmp_path):
     assert files[1].read_text().strip() == "Now the second part begins here."
 
 
+def _outline(tmp_path, *ranges):
+    lines = ["---\ntitle: T\n---\n"] + [f"## {n}. C{n} [{r}] slides 1-1\n" for n, r in enumerate(ranges, 1)]
+    path = tmp_path / "outline.md"
+    path.write_text("\n".join(lines))
+    return path
+
+
+def test_chapter_excerpts_context_at_both_ends(tmp_path):
+    outline = _outline(tmp_path, "00:00:00-00:01:00", "00:01:00-end")
+    files = pipeline.chapter_excerpts(WHISPER, outline, tmp_path / "ch", context=1)
+    assert files[0].read_text() == ("[chapter]\nWelcome to the talk. Today we cover testing.\n\n"
+                                    "[context after]\nNow the second part begins here.\n")
+    assert files[1].read_text() == ("[context before]\nWelcome to the talk. Today we cover testing.\n\n"
+                                    "[chapter]\nNow the second part begins here.\n")
+
+
+def test_chapter_excerpts_context_keeps_the_part_of_a_paragraph_cut_by_the_range(tmp_path):
+    outline = _outline(tmp_path, "00:00:00-00:00:02", "00:00:02-00:01:00", "00:01:00-end")
+    files = pipeline.chapter_excerpts(WHISPER, outline, tmp_path / "ch", context=1)
+    assert files[0].read_text() == ("[chapter]\nWelcome to the talk.\n\n"
+                                    "[context after]\nToday we cover testing.\n\n"
+                                    "Now the second part begins here.\n")
+    assert files[1].read_text() == ("[context before]\nWelcome to the talk.\n\n"
+                                    "[chapter]\nToday we cover testing.\n\n"
+                                    "[context after]\nNow the second part begins here.\n")
+
+
+def test_chapter_excerpts_context_zero_is_unchanged(tmp_path):
+    outline = _outline(tmp_path, "00:00:00-00:01:00", "00:01:00-end")
+    plain = pipeline.chapter_excerpts(WHISPER, outline, tmp_path / "a")
+    zero = pipeline.chapter_excerpts(WHISPER, outline, tmp_path / "b", context=0)
+    assert [f.read_bytes() for f in plain] == [f.read_bytes() for f in zero]
+    assert b"[" not in plain[0].read_bytes()
+
+
 def test_reference_copies_originals_of_slides_with_review_items(tmp_path):
     article = tmp_path / "review"
     shutil.copytree(FIXTURES / "review", article)
