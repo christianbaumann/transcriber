@@ -107,9 +107,73 @@ What already fits: the outline brief's fallback ("With no such slides, take the 
 - **Reason:** Keeps the user's confirmation of the info values.
 - **Trade-offs:** Rejected: skip the gate and accept `info.json` unconfirmed.
 
-## Open for podcast mode
+## Podcast mode (after the first run)
 
-- How the skill detects a podcast (user says so, YouTube metadata, contact sheet)
-- Speaker map threshold: from how many voices
-- Which video text counts as an info source (backdrop, lower thirds)
-- Eval: ground truth for the first case (no deck to compare against)
+Based on [notes.md](notes.md) (findings of task 01). Decided 2026-12-01.
+
+```
+ step 0  contact sheet ──► screen content? ──no──► skip steps 3, 5; header still frame
+                                            └─yes─► slice as before
+ step 4  transcript ──► NEW speaker-turn pass ──► work/speakers.md
+                                    │
+                   ≥2 voices with substance, or user said "podcast"
+                                    ▼
+                               PODCAST = true
+ step 7  outline: YouTube chapters as frame, boundaries at turn starts, podcast Q&A rule
+ step 8  chapter-excerpts with 1 paragraph context each side; writers read SPEAKERS
+ step 9  edit: header still frame, attribution check against SPEAKERS
+```
+
+Interfaces:
+
+| Name | Meaning |
+|---|---|
+| `PODCAST` | orchestrator flag; true when the user says "podcast" or `speakers.md` lists 2 or more people with substantive turns |
+| `SPEAKERS` | `$WORK/speakers.md`: people (name, role, source of the name), then one line per turn `[HH:MM:SS] <name> (named\|likely\|unknown)`, plus Whisper misspellings; format of the FutureLab precedent |
+| `YT_CHAPTERS` | `$WORK/yt-chapters.txt`: `HH:MM:SS <title>` per line from `YT_INFO.chapters`; absent when the video has none |
+| `HEADER_IMAGE` | `$OUT/images/header.jpg`, one still frame; used when no slides are sliced |
+| `chapter-excerpts --context N` | each `NN.txt` gets the N transcript paragraphs before and after its range, marked as context |
+
+### Key Decisions
+
+#### Speaker-turn pass before the outline
+
+- **Decision:** New step after step 4: one subagent reads the transcript and writes `SPEAKERS` (turns with confidence named/likely/unknown). Runs for every recording; chapter writers and the edit pass read it.
+- **Reason:** Task 01: without labels, writers mixed host and guest three times, also with only 2 voices. The pass costs one subagent.
+- **Trade-offs:** Rejected: diarization (pyannote) in `transcribe.py` (new dependency, Hugging Face token, more setup); edit-pass-only check (fixed only the spots named in its brief).
+
+#### Chapter boundaries at turn starts, excerpts with context
+
+- **Decision:** Outline brief: a range boundary falls on a speaker-turn start from `SPEAKERS`, never inside a turn. `pipeline.py chapter-excerpts --context 1` adds one paragraph (`transcript.split_paragraphs`) of context before and after each range.
+- **Reason:** Task 01: chapters ended mid-sentence; a point fell between two chapters and both dropped it.
+- **Trade-offs:** Context lets writers repeat the neighbour's point; the brief says context is for reading only, and the edit pass removes duplicates as before. Rejected: overlap alone (turn still split); edit-pass repair (needs a hand-made list).
+
+#### Spelling sources without slides
+
+- **Decision:** Besides slide notes: `YT_INFO.title`, `YT_INFO.description` and the `--initial-prompt` terms. Any other correction is listed in the writer's report, not applied.
+- **Reason:** Task 01 corrected "Cloud Code" from model knowledge, which the writing rules forbid.
+- **Trade-offs:** Obvious ASR errors not in those sources stay in the text until the review. Rejected: model knowledge for well-known names (no way to check); transcript only (keeps errors the description already fixes).
+
+#### Detection: contact sheet for slicing, voices for podcast mode
+
+- **Decision:** Two independent switches. Step 0: a contact sheet (one frame every 90 s, `ffmpeg ... tile=5x4`), read by the orchestrator, decides slicing: no screen content (slides, IDE, browser) skips steps 3 and 5 and uses `HEADER_IMAGE`. `PODCAST` is set when the user says "podcast" or the speaker-turn pass finds 2 or more people with substantive turns.
+- **Reason:** A podcast can show screens; a talk can have two speakers (Dragons reference talk). Slicing and attribution are separate questions.
+- **Trade-offs:** A talk with two speakers gets podcast attribution rules (names in place of "the speaker"), which is right for it. Rejected: YouTube metadata (no reliable marker).
+
+#### What `PODCAST` changes in the briefs
+
+- **Decision:** Writing rules: attribution by name from `SPEAKERS`; host questions folded into the flow; host named only with substance. Outline brief: `YT_CHAPTERS` as frame when present (also for talks); `Not in article` holds teaser, intro, greetings, goodbye, promotion; the Q&A rule applies only to an audience Q&A. Edit brief: `HEADER_IMAGE` below the info area when there is no title slide.
+- **Reason:** These prompt additions worked in task 01 (see notes.md table).
+- **Trade-offs:** None new.
+
+#### Info sources for podcasts
+
+- **Decision:** Order: spoken intro, then `YT_INFO.description`, then text in the video (backdrop, lower thirds). The channel (`YT_INFO.uploader`) counts as the host's name when the intro or description does not name the host; it is marked for review, never used for the guest.
+- **Reason:** Task 01: the intro named podcast, conference and guest; the backdrop disagreed with the intro; the host was named only by the channel, and the user confirmed it.
+- **Trade-offs:** A channel that is not the host's own (a conference channel) gives a wrong host; the review page catches it.
+
+#### Podcast eval
+
+- **Decision:** The first case becomes a reference recording `testdata/talks/software-testing-unleashed-bolton/` with `talk.json` and a hand-checked `topics.md` (YouTube chapters plus key claims, each with its speaker). `grade.py` grades topic coverage and attribution for recordings without a deck.
+- **Reason:** No deck to compare against; coverage and attribution are what failed or nearly failed in task 01.
+- **Trade-offs:** `topics.md` needs a manual pass by the user. Rejected: YouTube chapters only (no attribution check); no eval.
